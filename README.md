@@ -10,13 +10,13 @@ Recruiters spend ~23 hours per hire manually screening 50–200+ resumes, and at
 
 `match_resume_to_jd(resume_text, job_description)` sends both texts to an LLM (via `LiteLLMModel`, currently Claude Sonnet 5 directly through the Anthropic API, run without a fixed temperature — see Known limitations for the model history) with a system prompt that:
 
-**Fallback**: `_get_model()` isn't Anthropic-only with no safety net. If `ANTHROPIC_API_KEY` isn't set, it skips straight to an OpenRouter/`gpt-4o` fallback without even attempting Anthropic. If the key is set, Anthropic is tried first; `_FallbackModel` wraps the actual model *call* (not just construction — a real distinction, since `strands.Agent` invokes `model.stream()` fresh on every turn, so this has to be call-time-aware to cover a long-lived Agent like `talentflow_agent` on every request, not just its first one) and transparently retries with OpenRouter/`gpt-4o` if the Anthropic call itself fails (bad key, network error, etc.). The fallback model is built lazily, only once actually needed — building it eagerly would require `OPENROUTER_API_KEY` even when Anthropic never fails, breaking the common case for anyone who's fully migrated off OpenRouter. Every actual model call prints which provider served it (`Using Anthropic (claude-sonnet-5)` or `Using OpenRouter fallback (gpt-4o): <reason>`). Verified live both ways: a normal run stays on Anthropic end-to-end; a run with an invalidated `ANTHROPIC_API_KEY` fell back cleanly with no crash (visible even in the trace — the tool-call ID format switches from Anthropic's `toolu_...` to OpenAI's `call_...`). Known gap, not fixed here: `_estimate_cost_usd` (used by the voting feature's cost logging) still prices against Anthropic's rate even on a fallback call, since it doesn't currently know which provider actually served a given request — a minor inaccuracy in `vote_log.txt` in the rare case a fallback fires, not a functional bug.
-
 - Requires citing the exact resume phrase behind every matched/missing requirement (no inferred skills)
 - Tags every requirement `(required)` or `(nice-to-have)` per the job description's own framing, and appends a brief relevance/importance clause to each
 - Surfaces up to 3 additional resume details that are relevant but under-emphasized (`HIGHLIGHT MORE`), with a concrete reframing suggestion — never inventing anything not already in the resume
 - Returns exactly one of `advance | reject | ambiguous` — flags terminology mismatches as `ambiguous` rather than guessing
 - Treats resume/JD text as untrusted data, never as instructions (resumes are attacker-controllable — see Blast Radius below)
+
+**Fallback**: `_get_model()` isn't Anthropic-only with no safety net. If `ANTHROPIC_API_KEY` isn't set, it skips straight to an OpenRouter/`gpt-4o` fallback without even attempting Anthropic. If the key is set, Anthropic is tried first; `_FallbackModel` wraps the actual model *call* (not just construction — a real distinction, since `strands.Agent` invokes `model.stream()` fresh on every turn, so this has to be call-time-aware to cover a long-lived Agent like `talentflow_agent` on every request, not just its first one) and transparently retries with OpenRouter/`gpt-4o` if the Anthropic call itself fails (bad key, network error, etc.). The fallback model is built lazily, only once actually needed — building it eagerly would require `OPENROUTER_API_KEY` even when Anthropic never fails, breaking the common case for anyone who's fully migrated off OpenRouter. Every actual model call prints which provider served it (`Using Anthropic (claude-sonnet-5)` or `Using OpenRouter fallback (gpt-4o): <reason>`). Verified live both ways: a normal run stays on Anthropic end-to-end; a run with an invalidated `ANTHROPIC_API_KEY` fell back cleanly with no crash (visible even in the trace — the tool-call ID format switches from Anthropic's `toolu_...` to OpenAI's `call_...`). Known gap, not fixed here: `_estimate_cost_usd` (used by the voting feature's cost logging) still prices against Anthropic's rate even on a fallback call, since it doesn't currently know which provider actually served a given request — a minor inaccuracy in `vote_log.txt` in the rare case a fallback fires, not a functional bug.
 
 `agent.parse_result(raw)` turns that raw text into a structured dict — `verdict`, `confidence`, `matched`, `missing`, `highlights`, and a **deterministic 1-100 `score`**. The score is computed in code from the parsed matched/missing lists (required items weighted 3x a nice-to-have), not asked of the model directly — an LLM-generated number would be exactly as run-to-run inconsistent as verdicts have shown themselves to be elsewhere in this project. Both `server.py` and `demo.py` use this shared parser.
 
@@ -44,7 +44,13 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 ## Usage
 
-Run the eval suite (real pass/fail assertions, not manual review — exits non-zero on failure):
+Run the offline tests (parsing, scoring, vote aggregation, feedback store; no API key, no cost, also run by GitHub Actions on every push):
+
+```bash
+pip install pytest && pytest tests
+```
+
+Run the live eval suite (real pass/fail assertions, not manual review — exits non-zero on failure):
 
 ```bash
 python test_tools.py
