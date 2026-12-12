@@ -1,0 +1,15 @@
+.git
+.github
+.venv
+__pycache__
+*.pyc
+.env
+*.db
+*.jsonl
+checkpoint_log.txt
+vote_log.txt
+credentials.json
+token*.json
+tests
+evals
+deploy
