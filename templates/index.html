@@ -27,9 +27,26 @@
     </div>
   </header>
 
+  {% if demo_mode %}
+  <div class="demo-banner" role="note">
+    <b>Public demo.</b> Limited to {{ demo_limit }} screenings per visitor per day. Use the fictional samples
+    or your own text, but please don't paste real candidates' personal details. Nothing you enter is stored.
+  </div>
+  {% endif %}
+
   <main class="workspace">
     <!-- ============ intake ============ -->
     <form id="screen-form" class="intake">
+      <div class="sample-row">
+        <label for="sample-select">No resume handy?</label>
+        <select id="sample-select">
+          <option value="">Load a fictional sample…</option>
+          <option value="strong">Strong match</option>
+          <option value="weak">Weak match</option>
+          <option value="borderline">Borderline</option>
+        </select>
+      </div>
+
       <p class="section-eyebrow">1 · Candidate resume</p>
 
       <div class="segmented" role="tablist" aria-label="Resume input method">
@@ -121,7 +138,7 @@
 
       <div class="empty-state" id="empty-state">
         <h2>No candidate screened yet</h2>
-        <p>TalentFlow runs a multi-model vote to compare the resume against the job description, then cites the evidence behind its call — advance, reject, or take a closer look.</p>
+        <p>TalentFlow compares the resume against the job description with an AI model, then cites the evidence behind its call — advance, reject, or take a closer look.</p>
         <ol class="empty-steps">
           <li><b>1</b> Add the resume (file or paste)</li>
           <li><b>2</b> Paste the job description</li>

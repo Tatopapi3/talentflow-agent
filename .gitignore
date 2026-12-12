@@ -5,3 +5,4 @@ __pycache__/
 *.db
 checkpoint_log.txt
 vote_log.txt
+usage_log.jsonl
