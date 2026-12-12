@@ -44,7 +44,13 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 ## Usage
 
-Run the eval suite (real pass/fail assertions, not manual review — exits non-zero on failure):
+Run the offline tests (parsing, scoring, vote aggregation, feedback store; no API key, no cost, also run by GitHub Actions on every push):
+
+```bash
+pip install pytest && pytest tests
+```
+
+Run the live eval suite (real pass/fail assertions, not manual review — exits non-zero on failure):
 
 ```bash
 python test_tools.py
