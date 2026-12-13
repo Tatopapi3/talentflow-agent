@@ -139,7 +139,7 @@ def test_refused_requests_are_not_counted(monkeypatch):
 
 def test_bad_env_values_fall_back_to_defaults(monkeypatch):
     monkeypatch.setenv("DEMO_DAILY_LIMIT", "lots")
-    assert demo_guard.per_visitor_limit() == 5
+    assert demo_guard.per_visitor_limit() == 8
 
 
 # ---------------- server routes ----------------

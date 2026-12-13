@@ -6,18 +6,29 @@ screen_resume() throws away). This calls the same underlying screener the
 tool uses, directly, so the result is the same text for one call instead of
 three, and the usage numbers come straight off that call.
 """
+import threading
 import time
 
 import agent
 import metering
 
 
+# litellm's Anthropic transport (aiohttp) is not safe when several threads each
+# spin up their own event loop ("Task attached to a different loop"), which is
+# exactly what concurrent web requests do. Found by driving the board UI with
+# two screenings in flight: one failed with a 502. One screening at a time is
+# the honest fix for a demo whose calls take ~5s; a queue of waiting requests
+# is far better than an intermittent error.
+_MODEL_CALL_LOCK = threading.Lock()
+
+
 def screen_resume_metered(resume_text: str, job_description: str) -> tuple[str, dict]:
     """Return (raw_result_text, meta). meta never contains the inputs."""
     screener, prompt = agent._build_screener_and_prompt(resume_text, job_description)
-    start = time.monotonic()
-    response = screener(prompt)
-    elapsed = time.monotonic() - start
+    with _MODEL_CALL_LOCK:
+        start = time.monotonic()  # latency is the model call, not the wait in line
+        response = screener(prompt)
+        elapsed = time.monotonic() - start
 
     usage = response.metrics.accumulated_usage
     model = screener.model

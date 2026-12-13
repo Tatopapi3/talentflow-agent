@@ -31,7 +31,7 @@ def _int_env(name: str, default: int) -> int:
 
 
 def per_visitor_limit() -> int:
-    return _int_env("DEMO_DAILY_LIMIT", 5)
+    return _int_env("DEMO_DAILY_LIMIT", 8)
 
 
 def global_limit() -> int:

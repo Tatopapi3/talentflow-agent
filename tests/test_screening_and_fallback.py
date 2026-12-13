@@ -128,3 +128,31 @@ def test_demo_mode_skips_calibration_entirely(monkeypatch):
 
     monkeypatch.setattr(agent.feedback_store, "get_calibration_examples", must_not_run)
     assert agent._build_calibration_block("any jd") == ""
+
+
+def test_concurrent_screenings_never_overlap_model_calls(monkeypatch):
+    """Two web requests at once must not run two model calls at once (the
+    transport breaks across threads' event loops); they queue instead."""
+    import threading
+    import time as _time
+
+    active, peak, lock = 0, 0, threading.Lock()
+
+    class Screener:
+        model = FakeModel("claude-sonnet-5")
+
+        def __call__(self, prompt):
+            nonlocal active, peak
+            with lock:
+                active += 1
+                peak = max(peak, active)
+            _time.sleep(0.05)
+            with lock:
+                active -= 1
+            return FakeResult("VERDICT: advance\nCONFIDENCE: high", {"inputTokens": 1, "outputTokens": 1})
+
+    monkeypatch.setattr(agent, "_build_screener_and_prompt", lambda resume, jd: (Screener(), "PROMPT"))
+    threads = [threading.Thread(target=screening.screen_resume_metered, args=("r", "j")) for _ in range(4)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert peak == 1
