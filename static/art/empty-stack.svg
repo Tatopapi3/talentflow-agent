@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 230">
+  <defs>
+    <filter id="s" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#14110f" flood-opacity=".2"/></filter>
+    <filter id="b"><feGaussianBlur stdDeviation="22"/></filter>
+  </defs>
+  <g filter="url(#b)" opacity=".85"><circle cx="90" cy="150" r="70" fill="#c8f169"/><circle cx="290" cy="90" r="70" fill="#8e8bff"/><circle cx="210" cy="200" r="46" fill="#ffb199"/></g>
+  <g filter="url(#s)">
+    <g transform="translate(86 52) rotate(-10)"><rect width="150" height="120" rx="14" fill="#fffdf9"/><rect x="16" y="18" width="70" height="8" rx="4" fill="#14110f" opacity=".7"/><rect x="16" y="38" width="118" height="6" rx="3" fill="#14110f" opacity=".15"/><rect x="16" y="52" width="100" height="6" rx="3" fill="#14110f" opacity=".15"/></g>
+    <g transform="translate(120 66) rotate(4)"><rect width="150" height="120" rx="14" fill="#fffdf9"/><circle cx="28" cy="30" r="12" fill="#ffd36e"/><rect x="48" y="22" width="64" height="8" rx="4" fill="#14110f" opacity=".7"/><rect x="16" y="56" width="118" height="6" rx="3" fill="#14110f" opacity=".15"/><rect x="16" y="70" width="96" height="6" rx="3" fill="#14110f" opacity=".15"/><rect x="16" y="92" width="56" height="16" rx="8" fill="#e2f3e8"/></g>
+  </g>
+  <g transform="translate(236 126) rotate(-14)" filter="url(#s)"><circle r="30" fill="#fffdf9" fill-opacity=".6" stroke="#14110f" stroke-width="6"/><path d="M21 22l28 30" stroke="#14110f" stroke-width="9" stroke-linecap="round"/></g>
+  <g fill="#14110f"><path d="M60 40l4 11 11 4-11 4-4 11-4-11-11-4 11-4z"/><path d="M308 176l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" opacity=".7"/></g>
+</svg>

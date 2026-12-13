@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" preserveAspectRatio="xMaxYMid slice">
+  <defs>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="28"/></filter>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#14110f" flood-opacity=".22"/></filter>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#14110f" opacity=".16"/></pattern>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c8f169"/><stop offset="1" stop-color="#7be0a8"/></linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8e8bff"/><stop offset="1" stop-color="#5a55f0"/></linearGradient>
+  </defs>
+  <rect x="0" y="0" width="700" height="340" fill="url(#dots)"/>
+  <g filter="url(#soft)" opacity=".9">
+    <circle cx="930" cy="70" r="150" fill="url(#g1)"/>
+    <circle cx="1120" cy="270" r="150" fill="url(#g2)"/>
+    <circle cx="760" cy="300" r="95" fill="#ffb199"/>
+    <circle cx="1170" cy="40" r="80" fill="#ffd36e"/>
+  </g>
+  <!-- card 1: strong match -->
+  <g transform="translate(690 52) rotate(-9)" filter="url(#shadow)">
+    <rect width="190" height="236" rx="18" fill="#fffdf9"/>
+    <circle cx="36" cy="38" r="16" fill="#c8f169"/><rect x="62" y="26" width="84" height="9" rx="4.5" fill="#14110f"/><rect x="62" y="42" width="54" height="7" rx="3.5" fill="#14110f" opacity=".35"/>
+    <rect x="20" y="78" width="150" height="7" rx="3.5" fill="#14110f" opacity=".16"/><rect x="20" y="94" width="130" height="7" rx="3.5" fill="#14110f" opacity=".16"/><rect x="20" y="110" width="144" height="7" rx="3.5" fill="#14110f" opacity=".16"/>
+    <rect x="20" y="136" width="62" height="20" rx="10" fill="#e2f3e8"/><rect x="88" y="136" width="48" height="20" rx="10" fill="#e2f3e8"/>
+    <rect x="20" y="166" width="150" height="6" rx="3" fill="#14110f" opacity=".1"/>
+    <rect x="20" y="190" width="150" height="10" rx="5" fill="#14110f" opacity=".08"/><rect x="20" y="190" width="138" height="10" rx="5" fill="#1f7a4d"/>
+    <text x="20" y="224" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600" fill="#1f7a4d">92 · advance</text>
+  </g>
+  <!-- card 2: take a look -->
+  <g transform="translate(870 98) rotate(5)" filter="url(#shadow)">
+    <rect width="180" height="226" rx="18" fill="#fffdf9"/>
+    <circle cx="34" cy="36" r="15" fill="#ffd36e"/><rect x="58" y="25" width="78" height="9" rx="4.5" fill="#14110f"/><rect x="58" y="41" width="50" height="7" rx="3.5" fill="#14110f" opacity=".35"/>
+    <rect x="20" y="76" width="140" height="7" rx="3.5" fill="#14110f" opacity=".16"/><rect x="20" y="92" width="120" height="7" rx="3.5" fill="#14110f" opacity=".16"/>
+    <rect x="20" y="118" width="58" height="20" rx="10" fill="#fbf0d3"/><rect x="84" y="118" width="62" height="20" rx="10" fill="#fbe8e3"/>
+    <rect x="20" y="186" width="140" height="10" rx="5" fill="#14110f" opacity=".08"/><rect x="20" y="186" width="84" height="10" rx="5" fill="#946400"/>
+    <text x="20" y="216" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600" fill="#946400">61 · take a look</text>
+  </g>
+  <!-- card 3: reject, behind -->
+  <g transform="translate(1030 38) rotate(12)" filter="url(#shadow)">
+    <rect width="160" height="200" rx="18" fill="#fffdf9"/>
+    <circle cx="32" cy="34" r="14" fill="#ffb199"/><rect x="54" y="24" width="68" height="9" rx="4.5" fill="#14110f"/>
+    <rect x="18" y="68" width="124" height="7" rx="3.5" fill="#14110f" opacity=".16"/><rect x="18" y="84" width="100" height="7" rx="3.5" fill="#14110f" opacity=".16"/>
+    <rect x="18" y="150" width="124" height="10" rx="5" fill="#14110f" opacity=".08"/><rect x="18" y="150" width="22" height="10" rx="5" fill="#c2402a"/>
+    <text x="18" y="184" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600" fill="#c2402a">18 · reject</text>
+  </g>
+  <!-- sparkles -->
+  <g fill="#14110f"><path d="M640 70l5 14 14 5-14 5-5 14-5-14-14-5 14-5z" opacity=".85"/><path d="M1090 190l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" opacity=".7"/><path d="M820 36l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" opacity=".6"/></g>
+  <!-- magnifier -->
+  <g transform="translate(980 220) rotate(-18)" filter="url(#shadow)">
+    <circle cx="0" cy="0" r="38" fill="#fffdf9" fill-opacity=".55" stroke="#14110f" stroke-width="7"/>
+    <path d="M26 28l36 38" stroke="#14110f" stroke-width="10" stroke-linecap="round"/>
+    <path d="M-16 -4l10 11 22-24" fill="none" stroke="#1f7a4d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
