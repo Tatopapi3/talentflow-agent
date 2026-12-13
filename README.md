@@ -1,5 +1,7 @@
 # TalentFlow
 
+**Live demo:** https://talentflow-demo-265875573641.us-east1.run.app (Google Cloud Run, fictional samples, a few screenings per visitor per day)
+
 An AI agent for HR / Talent Acquisition that reads every incoming resume against a job description the moment it lands, flags the clear yes/no matches, and surfaces only the ambiguous cases for a recruiter to actually look at. It never rejects a candidate on its own — every verdict is advisory and cites the exact resume evidence behind it.
 
 ## Problem
@@ -81,6 +83,8 @@ python scripts/usage_report.py        # screenings, cost, p50/p95 latency, fallb
 ```
 
 **Public demo mode.** Set `DEMO_MODE=1` to run it as a safe public demo: fictional sample resumes, a banner, tighter input caps, a per-visitor daily limit (`DEMO_DAILY_LIMIT`, default 5) and a global daily limit (`DEMO_GLOBAL_DAILY_LIMIT`, default 150), and nothing is stored (feedback and recruiter calibration are off, so visitors' pasted text is never kept). Limits live in process memory, so on serverless they are a speed bump: also set a monthly spend limit in the Anthropic console.
+
+**Deploying.** `deploy/cloud-run.sh` builds the `Dockerfile` with Cloud Build and deploys to Cloud Run with `--max-instances 1` (so the in-memory daily limits are global), the API key in Secret Manager, and `DEMO_MODE=1`. `ANTHROPIC_API_KEY=... ./deploy/cloud-run.sh`. The first request after idle takes about 15 seconds while the container starts.
 
 **Live evals.** `python scripts/run_evals.py` runs the live suite (`test_tools.py`) and appends a structured record (git sha, pass/fail per case, duration) to `evals/history.jsonl`. It costs real money, so CI never runs it automatically; use Actions -> "Live evals" -> Run workflow (needs an `ANTHROPIC_API_KEY` repository secret).
 
