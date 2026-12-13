@@ -5,3 +5,12 @@ __pycache__/
 *.db
 checkpoint_log.txt
 vote_log.txt
+
+# Google OAuth credentials/tokens for get_calendar_slots_real() /
+# create_interview_event_real() / create_gmail_draft_real() — copied
+# from TalentFlow-recruiter, same account/scopes.
+credentials.json
+token.json
+token_write.json
+token_gmail.json
+token_gmail_settings.json

@@ -370,6 +370,19 @@ def screen_resume(resume_text: str, job_description: str) -> str:
     raise RuntimeError("talentflow_agent did not call match_resume_to_jd")
 
 
+def screen_resume_fast(resume_text: str, job_description: str) -> str:
+    """Same result content as screen_resume() — a single screening verdict,
+    stripped of preamble — but skips talentflow_agent's outer tool-calling
+    wrapper. That wrapper costs two extra full model completions per call
+    (deciding to invoke the tool, then producing a final natural-language
+    turn) beyond the one that actually does the screening, and
+    screen_resume() already discards that final turn entirely in favor of
+    the tool's raw output — so the wrapper was pure latency/cost with no
+    effect on the result. This calls the same underlying screener
+    (_run_screening, used by match_resume_to_jd itself) directly."""
+    return strip_to_verdict(str(_run_screening(resume_text, job_description)))
+
+
 CHECKPOINT_LOG_PATH = Path(__file__).parent / "checkpoint_log.txt"
 
 

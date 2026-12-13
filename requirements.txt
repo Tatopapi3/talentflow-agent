@@ -5,3 +5,7 @@ python-dotenv
 flask
 pypdf
 python-docx
+google-auth>=2.35.0
+google-auth-oauthlib>=1.2.0
+google-api-python-client>=2.150.0
+slack_sdk>=3.33.0

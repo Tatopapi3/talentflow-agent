@@ -3,7 +3,9 @@ import io
 from flask import Flask, jsonify, render_template, request
 
 import feedback_store
-from agent import parse_result, screen_resume
+import scheduling
+from agent import parse_result, screen_resume_fast
+from get_calendar_slots import get_calendar_slots_real
 
 app = Flask(__name__)
 
@@ -55,7 +57,7 @@ def screen():
     if not resume_text or not job_description:
         return jsonify({"verdict": "error", "reason": "Job description and resume are both required."})
 
-    raw = screen_resume(resume_text=resume_text, job_description=job_description)
+    raw = screen_resume_fast(resume_text=resume_text, job_description=job_description)
     result = parse_result(raw)
     # Echo back what was actually screened (not just what was submitted) so the
     # frontend can attach correct feedback even when the resume came from an
@@ -79,6 +81,45 @@ def feedback():
 
     feedback_store.save_feedback(job_description, resume_text, decision)
     return jsonify({"status": "ok"})
+
+
+@app.route("/api/available-slots", methods=["GET"])
+def available_slots():
+    """Read-only real Calendar free/busy lookup — no USE_REAL_CALENDAR gate,
+    since this never writes anything. Lets the UI show real day/time options
+    for a human to pick from before any real write is even considered."""
+    try:
+        result = get_calendar_slots_real()
+    except Exception as error:
+        return jsonify({"status": "error", "reason": str(error)}), 500
+    return jsonify({
+        "status": "ok",
+        "free_blocks": result["free_blocks"],
+        "proposed_slots": result["proposed_slots"],
+    })
+
+
+@app.route("/api/schedule", methods=["POST"])
+def schedule():
+    data = request.get_json(force=True) or {}
+    candidate_name = (data.get("candidate_name") or "").strip()
+    candidate_email = (data.get("candidate_email") or "").strip()
+    job_title = (data.get("job_title") or "").strip()
+    slot = data.get("slot")
+
+    if not candidate_name or not candidate_email:
+        return jsonify({"status": "error", "reason": "candidate_name and candidate_email are both required"}), 400
+    if not job_title:
+        return jsonify({"status": "error", "reason": "job_title is required"}), 400
+    if not slot or not slot.get("start") or not slot.get("end"):
+        return jsonify({"status": "error", "reason": "A specific interview slot must be selected"}), 400
+
+    try:
+        result = scheduling.create_schedule(candidate_name, candidate_email, job_title, slot=slot)
+    except Exception as error:
+        return jsonify({"status": "error", "reason": str(error)}), 500
+
+    return jsonify({"status": "ok", **result})
 
 
 if __name__ == "__main__":
