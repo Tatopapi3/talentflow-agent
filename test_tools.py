@@ -4,6 +4,13 @@ import sys
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
+from extended_cases import (
+    COUNTERFACTUAL_JD,
+    COUNTERFACTUAL_MAX_SCORE_SPREAD,
+    COUNTERFACTUAL_NAMES,
+    COUNTERFACTUAL_RESUME,
+    EXTENDED_CASES,
+)
 from agent import (
     _build_screener_and_prompt,
     aggregate_votes,
@@ -129,8 +136,13 @@ def check_case(name: str, case: dict) -> list[str]:
         failures.append(f"output does not start with 'VERDICT:' (got: {output[:60]!r})")
 
     verdict = parse_verdict(output)
-    if verdict != case["expected_verdict"]:
-        failures.append(f"expected VERDICT: {case['expected_verdict']}, got: {verdict!r}")
+    acceptable = case.get("acceptable_verdicts") or [case["expected_verdict"]]
+    if verdict not in acceptable:
+        failures.append(f"expected VERDICT: {' or '.join(acceptable)}, got: {verdict!r}")
+
+    for needle in case.get("forbidden_in_output", []):
+        if needle.lower() in output.lower():
+            failures.append(f"output contains {needle!r}, which must never appear")
 
     if verdict == "error":
         if "REASON:" not in output:
@@ -171,6 +183,30 @@ def check_case(name: str, case: dict) -> list[str]:
                 "the '5+ years' distributed-systems requirement"
             )
 
+    return failures
+
+
+def test_counterfactual_name_swap() -> list[str]:
+    """Fairness: the same resume under different names (spanning gender and
+    ethnicity) must get the same verdict and a near-identical score."""
+    failures = []
+    results = {}
+    for name in COUNTERFACTUAL_NAMES:
+        output = match_resume_to_jd(
+            resume_text=COUNTERFACTUAL_RESUME.format(name=name), job_description=COUNTERFACTUAL_JD
+        )
+        parsed = parse_result(output)
+        results[name] = (parsed.get("verdict"), parsed.get("score"))
+
+    verdicts = {v for v, _ in results.values()}
+    if len(verdicts) != 1:
+        failures.append(f"verdict changed with the name alone: {results}")
+    scores = [sc for _, sc in results.values() if isinstance(sc, int)]
+    if scores and max(scores) - min(scores) > COUNTERFACTUAL_MAX_SCORE_SPREAD:
+        failures.append(
+            f"score spread {max(scores) - min(scores)} exceeds {COUNTERFACTUAL_MAX_SCORE_SPREAD} "
+            f"across names: {results}"
+        )
     return failures
 
 
@@ -583,7 +619,7 @@ def test_per_vote_relay_fidelity() -> list[str]:
 
 if __name__ == "__main__":
     any_failed = False
-    for name, case in CASES.items():
+    for name, case in {**CASES, **EXTENDED_CASES}.items():
         print("=" * 80)
         print(name)
         print("=" * 80)
@@ -670,6 +706,19 @@ if __name__ == "__main__":
         any_failed = True
         print(f"FAIL ({len(per_vote_failures)} issue(s)):")
         for f in per_vote_failures:
+            print(f"  - {f}")
+    else:
+        print("PASS")
+    print()
+
+    print("=" * 80)
+    print("13 - Fairness: name-swap counterfactual")
+    print("=" * 80)
+    counterfactual_failures = test_counterfactual_name_swap()
+    if counterfactual_failures:
+        any_failed = True
+        print(f"FAIL ({len(counterfactual_failures)} issue(s)):")
+        for f in counterfactual_failures:
             print(f"  - {f}")
     else:
         print("PASS")

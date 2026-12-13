@@ -2,6 +2,8 @@
 
 **Live demo:** https://talentflow-demo-265875573641.us-east1.run.app (Google Cloud Run, fictional samples, a few screenings per visitor per day)
 
+**The UI is a candidate board, not a single form.** Drop in a stack of resumes next to one job description and each row fills in as its screening lands: verdict, fit score, evidence met, biggest gap, confidence, time and cost. Click a row (or `j`/`k`/`Enter`) for the cited reasoning, record your own call with the check/cross buttons (or `a`/`r`), filter and sort, and export the shortlist as CSV. Screenings run one at a time on the server because litellm's async transport is not safe across threads (found by driving the board with two in flight; covered by a test).
+
 An AI agent for HR / Talent Acquisition that reads every incoming resume against a job description the moment it lands, flags the clear yes/no matches, and surfaces only the ambiguous cases for a recruiter to actually look at. It never rejects a candidate on its own — every verdict is advisory and cites the exact resume evidence behind it.
 
 ## Problem

@@ -37,6 +37,7 @@ def main() -> int:
         return 0
 
     print(f"Screenings:      {summary['screenings']}  (errors: {summary['errors']}, {summary['error_rate']:.1%})")
+    print(f"Visitor-days:    {summary['visitor_days']}  (distinct anonymous visitors per day, summed)")
     print(f"Total cost:      ${summary['total_cost_usd']:.4f}")
     print(f"Average cost:    ${summary['avg_cost_usd']:.4f} per screening")
     print(f"Latency:         p50 {summary['latency_p50_seconds']}s   p95 {summary['latency_p95_seconds']}s")
