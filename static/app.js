@@ -1,87 +1,386 @@
-const ROBOT_STATES = {
-  idle: {
-    head: "#ffffff", body: "#ffffff", antenna: "#2456a6",
-    mouth: "M 95 118 Q 120 122 145 118",
-    speech: "Hi, I'm your TalentFlow agent — add a resume and a job description, and I'll screen the match.",
-  },
-  thinking: {
-    head: "#eaf1fb", body: "#dbeaf7", antenna: "#1c478c",
-    mouth: "M 100 120 Q 120 116 140 120",
-    speech: "Running the vote — reading the resume against every requirement…",
-  },
-  advance: {
-    head: "#e6f2ec", body: "#bfdcc4", antenna: "#2e7d5b",
-    mouth: "M 92 110 Q 120 140 148 110",
-    speech: "Strong match — I'd advance this one.",
-  },
-  reject: {
-    head: "#f8e9e4", body: "#eec3b0", antenna: "#c1472e",
-    mouth: "M 95 128 Q 120 106 145 128",
-    speech: "This one is missing key requirements.",
-  },
-  ambiguous: {
-    head: "#f9efd9", body: "#f0d27a", antenna: "#9a6f14",
-    mouth: "M 100 120 L 112 120 M 128 120 L 140 120",
-    speech: "Mixed signals here — worth a closer look.",
-  },
-  error: {
-    head: "#eceef1", body: "#d9cdb8", antenna: "#5c6b7a",
-    mouth: "M 100 122 L 140 122",
-    speech: "I couldn't screen that — check the input and try again.",
-  },
+/* ============================================================
+   TalentFlow candidate board.
+   Rows = candidates, columns fill in as each screening returns
+   (the enrichment-grid pattern), click a row for the evidence.
+   ============================================================ */
+
+// The server runs one model call at a time (see screening.py), so more than
+// one in flight would only make rows say "Reading…" while they wait in line.
+const CONCURRENCY = 1;
+const board = {
+  rows: [],
+  nextId: 1,
+  filter: "all",
+  sort: "score",
+  selectedId: null,
+  running: false,
+  limitHit: false,
 };
 
-const EYE_BUILDERS = {
-  dot: () => `
-    <circle class="eye" cx="92" cy="85" r="11"/>
-    <circle class="eye" cx="148" cy="85" r="11"/>
-  `,
-  happy: () => `
-    <path class="eye-line" d="M 80 88 Q 92 72 104 88" fill="none" stroke="#3a4a58" stroke-width="6" stroke-linecap="round"/>
-    <path class="eye-line" d="M 136 88 Q 148 72 160 88" fill="none" stroke="#3a4a58" stroke-width="6" stroke-linecap="round"/>
-  `,
-  sad: () => `
-    <path class="eye-line" d="M 80 90 Q 92 100 104 90" fill="none" stroke="#3a4a58" stroke-width="6" stroke-linecap="round"/>
-    <path class="eye-line" d="M 136 90 Q 148 100 160 90" fill="none" stroke="#3a4a58" stroke-width="6" stroke-linecap="round"/>
-  `,
-  confused: () => `
-    <circle class="eye" cx="92" cy="85" r="11"/>
-    <path class="eye-line" d="M 136 90 Q 148 78 160 90" fill="none" stroke="#3a4a58" stroke-width="6" stroke-linecap="round"/>
-  `,
-  x: () => `
-    <path class="eye-line" d="M 83 76 L 101 94 M 101 76 L 83 94" stroke="#3a4a58" stroke-width="5" stroke-linecap="round"/>
-    <path class="eye-line" d="M 139 76 L 157 94 M 157 76 L 139 94" stroke="#3a4a58" stroke-width="5" stroke-linecap="round"/>
-  `,
-};
+const $ = (id) => document.getElementById(id);
 
-const EYE_TYPE_BY_STATE = {
-  idle: "dot",
-  thinking: "dot",
-  advance: "happy",
-  reject: "sad",
-  ambiguous: "confused",
-  error: "x",
-};
-
-function setRobotState(stateName, speechOverride) {
-  const state = ROBOT_STATES[stateName] || ROBOT_STATES.idle;
-  const robot = document.getElementById("robot");
-  robot.dataset.state = stateName;
-
-  document.getElementById("head").style.fill = state.head;
-  document.getElementById("body").style.fill = state.body;
-  ["arm-l", "arm-r", "hand-l", "hand-r", "shoulder-l", "shoulder-r"].forEach((id) => {
-    document.getElementById(id).style.fill = state.body;
-  });
-  document.getElementById("antenna-tip").style.fill = state.antenna;
-  document.getElementById("mouth").setAttribute("d", state.mouth);
-
-  const eyeType = EYE_TYPE_BY_STATE[stateName] || "dot";
-  document.getElementById("eyes").innerHTML = EYE_BUILDERS[eyeType]();
-
-  document.getElementById("speech").textContent = speechOverride || state.speech;
+function wordCount(str) {
+  const trimmed = (str || "").trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
+function labelFromText(text) {
+  const first = (text || "").split("\n").map((l) => l.trim()).find(Boolean) || "";
+  return first.length > 0 && first.length <= 40 ? first : "Pasted resume";
+}
+
+function addRow(row) {
+  board.rows.push({ id: board.nextId++, status: "queued", result: null, decision: null, ...row });
+  render();
+}
+
+/* ---------- derived values ---------- */
+function rowStats(row) {
+  const r = row.result;
+  if (!r || r.verdict === "error") return null;
+  const matched = (r.matched || []).length;
+  const missing = (r.missing || []).length;
+  // The model sometimes emits a pseudo-requirement like "AMBIGUOUS NOTE" in the
+  // gaps list; it is commentary, not a gap, so never headline it.
+  const realGaps = (r.missing || []).filter((m) => !/^\s*(ambiguous\s+)?note\b/i.test(m.requirement || ""));
+  const requiredGap = realGaps.find((m) => m.priority !== "nice-to-have") || realGaps[0];
+  return { matched, missing, total: matched + missing, gap: requiredGap ? requiredGap.requirement : "" };
+}
+
+function visibleRows() {
+  let rows = board.rows.filter((row) => {
+    if (board.filter === "all") return true;
+    return row.status === "done" && row.result && row.result.verdict === board.filter;
+  });
+  if (board.sort === "score") {
+    const rank = (row) => (row.status === "done" && typeof row.result.score === "number" ? row.result.score : -1);
+    rows = rows.map((row, i) => [row, i]).sort((a, b) => rank(b[0]) - rank(a[0]) || a[1] - b[1]).map((x) => x[0]);
+  }
+  return rows;
+}
+
+const VERDICT_LABEL = { advance: "Advance", reject: "Reject", ambiguous: "Take a look" };
+
+/* ---------- table rendering ---------- */
+function cellsFor(row) {
+  const shimmer = '<span class="shimmer"></span>';
+  if (row.status === "queued") {
+    return [
+      '<span class="chip-status">Queued</span>', "", "", "", "", "", "",
+    ];
+  }
+  if (row.status === "running") {
+    return [`<span class="chip-status running"><i></i>Reading…</span>`, shimmer, shimmer, shimmer, shimmer, shimmer, ""];
+  }
+  if (row.status === "error" || !row.result || row.result.verdict === "error") {
+    const reason = row.result && row.result.reason ? row.result.reason : "Couldn't screen this one.";
+    return [`<span class="verdict v-error">Couldn't screen</span>`, `<span class="err-text" title="${escapeHtml(reason)}">${escapeHtml(reason)}</span>`, "", "", "", "", ""];
+  }
+  const r = row.result;
+  const st = rowStats(row);
+  const score = typeof r.score === "number" ? r.score : null;
+  const tone = score === null ? "" : score >= 75 ? "hi" : score >= 50 ? "mid" : "lo";
+  const meta = r.meta ? `${r.meta.latency_seconds.toFixed(1)}s · $${r.meta.cost_usd.toFixed(3)}` : "";
+  const segs = st && st.total
+    ? Array.from({ length: Math.min(st.total, 10) }, (_, i) => `<i class="${i < Math.round((st.matched / st.total) * Math.min(st.total, 10)) ? "on" : ""}"></i>`).join("")
+    : "";
+  return [
+    `<span class="verdict v-${r.verdict}">${VERDICT_LABEL[r.verdict] || escapeHtml(r.verdict)}</span>`,
+    score === null ? "—" : `<span class="fit"><span class="fit-bar"><b class="${tone}" style="width:${score}%"></b></span><span class="fit-num">${score}</span></span>`,
+    st ? `<span class="evidence"><span class="segs">${segs}</span>${st.matched}/${st.total} met</span>` : "—",
+    st && st.gap ? `<span class="gap-text" title="${escapeHtml(st.gap)}">${escapeHtml(st.gap)}</span>` : '<span class="muted">None found</span>',
+    `<span class="conf">${escapeHtml(r.confidence || "—")}</span>`,
+    `<span class="mono">${escapeHtml(meta)}</span>`,
+  ];
+}
+
+function callCell(row) {
+  if (row.status !== "done") return "";
+  const on = (d) => (row.decision === d ? " is-on" : "");
+  return `<span class="call">
+    <button type="button" class="call-btn call-yes${on("advance")}" data-call="advance" aria-label="Advance this candidate" title="Advance (a)">✓</button>
+    <button type="button" class="call-btn call-no${on("reject")}" data-call="reject" aria-label="Not a fit" title="Reject (r)">✕</button>
+  </span>`;
+}
+
+function render() {
+  const rows = visibleRows();
+  const tbody = $("rows");
+  tbody.innerHTML = rows.map((row) => {
+    const c = cellsFor(row);
+    const fresh = row.fresh ? " fresh" : "";
+    const sel = row.id === board.selectedId ? " selected" : "";
+    const sub = row.kind === "file" ? "file" : "pasted";
+    return `<tr class="row s-${row.status}${fresh}${sel}" data-id="${row.id}" tabindex="0">
+      <td class="c-name"><span class="cand-name">${escapeHtml(row.label)}</span><span class="cand-sub">${sub}</span></td>
+      <td class="c-verdict" style="--d:0">${c[0]}</td>
+      <td class="c-fit" style="--d:1">${c[1]}</td>
+      <td class="c-evidence" style="--d:2">${c[2]}</td>
+      <td class="c-gap" style="--d:3">${c[3]}</td>
+      <td class="c-conf" style="--d:4">${c[4]}</td>
+      <td class="c-cost" style="--d:5">${c[5]}</td>
+      <td class="c-call">${callCell(row)}</td>
+    </tr>`;
+  }).join("");
+  board.rows.forEach((row) => { row.fresh = false; });
+
+  $("empty-state").hidden = board.rows.length > 0;
+  $("grid").hidden = board.rows.length === 0;
+
+  const done = board.rows.filter((r) => r.status === "done" && r.result && r.result.verdict !== "error");
+  const count = (v) => done.filter((r) => r.result.verdict === v).length;
+  $("stat-total").textContent = board.rows.length;
+  $("stat-advance").textContent = count("advance");
+  $("stat-ambiguous").textContent = count("ambiguous");
+  $("stat-reject").textContent = count("reject");
+  const cost = done.reduce((sum, r) => sum + ((r.result.meta && r.result.meta.cost_usd) || 0), 0);
+  $("stat-cost").textContent = `$${cost.toFixed(cost < 1 ? 3 : 2)}`;
+  $("export-btn").disabled = done.length === 0;
+  updateRunControls();
+}
+
+function updateRunControls() {
+  const jd = $("jd").value.trim();
+  const queued = board.rows.filter((r) => r.status === "queued").length;
+  const btn = $("run-btn");
+  const hint = $("run-hint");
+  btn.disabled = board.running || !jd || queued === 0;
+  btn.textContent = board.running ? "Screening…" : queued > 1 ? `Screen ${queued} candidates` : "Screen candidate";
+  if (board.running) hint.textContent = "Each row fills in as soon as its result lands.";
+  else if (board.limitHit) hint.textContent = "Daily demo limit reached. Come back tomorrow, or run it yourself (the repo has a Docker setup).";
+  else if (!jd) hint.textContent = "Add the job description to screen against.";
+  else if (queued === 0) hint.textContent = board.rows.length ? "Everyone on the board has been screened." : "Add at least one resume.";
+  else hint.textContent = `${queued} waiting. About 5 seconds each.`;
+}
+
+/* ---------- screening ---------- */
+async function screenRow(row, jobDescription) {
+  row.status = "running";
+  render();
+  const form = new FormData();
+  form.append("job_description", jobDescription);
+  if (row.kind === "file") form.append("resume_file", row.file);
+  else form.append("resume_text", row.text);
+  try {
+    const response = await fetch("/api/screen", { method: "POST", body: form });
+    const result = await response.json();
+    if (response.status === 429) {
+      // Over the demo's daily limit: put the row back in the queue rather than
+      // marking it failed, so nothing is lost and the hint explains why.
+      board.limitHit = true;
+      row.status = "queued";
+      row.result = null;
+      render();
+      return;
+    }
+    row.result = result;
+    row.status = result.verdict === "error" ? "error" : "done";
+    row.fresh = true;
+  } catch (err) {
+    row.result = { verdict: "error", reason: "Couldn't reach the server. Try again." };
+    row.status = "error";
+  }
+  render();
+  if (board.selectedId === row.id) openDrawer(row);
+}
+
+async function runAll() {
+  const jobDescription = $("jd").value.trim();
+  if (board.running || !jobDescription) return;
+  board.running = true;
+  board.limitHit = false;
+  updateRunControls();
+  const workers = Array.from({ length: CONCURRENCY }, async () => {
+    for (;;) {
+      if (board.limitHit) return;
+      const next = board.rows.find((r) => r.status === "queued");
+      if (!next) return;
+      await screenRow(next, jobDescription);
+    }
+  });
+  await Promise.all(workers);
+  board.running = false;
+  render();
+}
+
+/* ---------- your call ---------- */
+async function recordDecision(row, decision) {
+  if (row.status !== "done") return;
+  row.decision = decision;
+  render();
+  try {
+    await fetch("/api/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        job_description: row.result.job_description,
+        resume_text: row.result.resume_text,
+        decision,
+      }),
+    });
+  } catch (err) { /* the on-screen call still stands; calibration is best effort */ }
+}
+
+/* ---------- drawer ---------- */
+function openDrawer(row) {
+  board.selectedId = row.id;
+  $("drawer-title").textContent = row.label;
+  const body = $("drawer-body");
+  body.innerHTML = "";
+  if (row.status === "done" || (row.result && row.result.verdict === "error")) {
+    const card = renderResultCard(row.result, (decision) => { row.decision = decision; render(); });
+    if (row.result.meta) {
+      const meta = document.createElement("p");
+      meta.className = "result-meta";
+      meta.textContent = `Screened in ${row.result.meta.latency_seconds.toFixed(1)}s · about $${row.result.meta.cost_usd.toFixed(3)} · ${row.result.meta.model}`;
+      card.appendChild(meta);
+    }
+    body.appendChild(card);
+  } else {
+    body.innerHTML = `<p class="drawer-wait">${row.status === "running" ? "Reading this resume against the job description…" : "Queued. Press “Screen candidates” to start."}</p>`;
+  }
+  $("drawer").classList.add("open");
+  $("drawer").setAttribute("aria-hidden", "false");
+  $("scrim").hidden = false;
+  $("drawer").focus({ preventScroll: true });
+  render();
+}
+
+function closeDrawer() {
+  board.selectedId = null;
+  $("drawer").classList.remove("open");
+  $("drawer").setAttribute("aria-hidden", "true");
+  $("scrim").hidden = true;
+  render();
+}
+
+/* ---------- export ---------- */
+function csvCell(value) {
+  let s = value == null ? "" : String(value);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // neutralise spreadsheet formulas
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+function exportCsv() {
+  const header = ["candidate", "verdict", "score", "confidence", "requirements_met", "requirements_total", "biggest_gap", "your_call"];
+  const lines = [header.map(csvCell).join(",")];
+  visibleRows().filter((r) => r.status === "done" && r.result.verdict !== "error").forEach((row) => {
+    const st = rowStats(row);
+    lines.push([
+      row.label, row.result.verdict, row.result.score, row.result.confidence,
+      st ? st.matched : "", st ? st.total : "", st ? st.gap : "", row.decision || "",
+    ].map(csvCell).join(","));
+  });
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "talentflow-shortlist.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ---------- boot ---------- */
+async function loadSampleSet() {
+  const kinds = ["strong", "borderline", "weak"];
+  const bodies = await Promise.all(kinds.map((k) => fetch(`/api/sample/${k}`).then((r) => r.json()).catch(() => null)));
+  bodies.forEach((body) => {
+    if (!body || body.status !== "ok") return;
+    if (!$("jd").value.trim()) {
+      $("jd").value = body.job_description;
+      $("jd").dispatchEvent(new Event("input"));
+    }
+    addRow({ label: labelFromText(body.resume_text), kind: "text", text: body.resume_text });
+  });
+}
+
+function addFiles(fileList) {
+  Array.from(fileList).forEach((file) => {
+    addRow({ label: file.name.replace(/\.[^.]+$/, ""), kind: "file", file });
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const jd = $("jd");
+  jd.addEventListener("input", () => {
+    $("jd-count").textContent = `${wordCount(jd.value).toLocaleString()} words`;
+    updateRunControls();
+  });
+
+  /* dropzone */
+  const dz = $("dropzone");
+  const input = $("resume-file");
+  dz.addEventListener("click", () => input.click());
+  dz.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); }
+  });
+  input.addEventListener("change", () => { addFiles(input.files); input.value = ""; });
+  ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("is-dragging"); }));
+  ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("is-dragging"); }));
+  dz.addEventListener("drop", (e) => { if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
+
+  /* paste */
+  $("paste-btn").addEventListener("click", () => { $("paste-box").hidden = false; $("paste-text").focus(); });
+  $("paste-cancel").addEventListener("click", () => { $("paste-box").hidden = true; $("paste-text").value = ""; });
+  $("paste-add").addEventListener("click", () => {
+    const text = $("paste-text").value.trim();
+    if (!text) return;
+    addRow({ label: labelFromText(text), kind: "text", text });
+    $("paste-text").value = "";
+    $("paste-box").hidden = true;
+  });
+
+  $("sample-btn").addEventListener("click", loadSampleSet);
+  $("empty-sample").addEventListener("click", loadSampleSet);
+  $("run-btn").addEventListener("click", runAll);
+  $("export-btn").addEventListener("click", exportCsv);
+
+  /* filters + sort */
+  $("filters").addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    board.filter = chip.dataset.filter;
+    document.querySelectorAll("#filters .chip").forEach((c) => c.classList.toggle("is-on", c === chip));
+    render();
+  });
+  $("sort").addEventListener("change", (e) => { board.sort = e.target.value; render(); });
+
+  /* rows */
+  $("rows").addEventListener("click", (e) => {
+    const tr = e.target.closest("tr.row");
+    if (!tr) return;
+    const row = board.rows.find((r) => r.id === Number(tr.dataset.id));
+    if (!row) return;
+    const call = e.target.closest(".call-btn");
+    if (call) { e.stopPropagation(); recordDecision(row, call.dataset.call); return; }
+    openDrawer(row);
+  });
+
+  $("drawer-close").addEventListener("click", closeDrawer);
+  $("scrim").addEventListener("click", closeDrawer);
+
+  /* keyboard */
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (["input", "textarea", "select"].includes(tag) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "Escape") { closeDrawer(); return; }
+    const rows = visibleRows();
+    if (!rows.length) return;
+    const idx = rows.findIndex((r) => r.id === board.selectedId);
+    if (e.key === "j" || e.key === "k") {
+      const next = rows[Math.min(rows.length - 1, Math.max(0, idx + (e.key === "j" ? 1 : -1)))];
+      if (idx === -1 && e.key === "k") return;
+      openDrawer(idx === -1 ? rows[0] : next);
+    } else if (e.key === "Enter" && e.target.closest && e.target.closest("tr.row")) {
+      openDrawer(board.rows.find((r) => r.id === Number(e.target.closest("tr.row").dataset.id)));
+    } else if ((e.key === "a" || e.key === "r") && idx !== -1) {
+      recordDecision(rows[idx], e.key === "a" ? "advance" : "reject");
+    }
+  });
+
+  render();
+});
+
+/* ============ result detail (evidence card) ============ */
 const RING_CIRC = 2 * Math.PI * 20; // r = 20 in the 48x48 viewBox
 
 function scoreRing(score) {
@@ -118,7 +417,7 @@ function buildSummary(result) {
   }
 }
 
-function renderResultCard(result) {
+function renderResultCard(result, onDecision) {
   const card = document.createElement("div");
   card.className = "result-card";
 
@@ -177,7 +476,7 @@ function renderResultCard(result) {
       ${scoreRing(score)}
       <div class="verdict-headline">
         <div class="verdict-word ${result.verdict}">${escapeHtml(result.verdict)}</div>
-        <div class="verdict-meta">3-model vote<span class="dot">·</span>confidence: ${escapeHtml(result.confidence || "—")}</div>
+        <div class="verdict-meta">AI screening<span class="dot">·</span>confidence: ${escapeHtml(result.confidence || "—")}</div>
       </div>
     </div>
     ${summary ? `<p class="verdict-summary">${escapeHtml(summary)}</p>` : ""}
@@ -243,11 +542,14 @@ function renderResultCard(result) {
         });
         const body = await response.json();
         feedbackNote.textContent = body.status === "ok"
-          ? "Saved — I'll factor this in for future candidates against this same job description."
+          ? (body.stored === false
+              ? "Thanks. This demo doesn't store anything, so it won't be remembered."
+              : "Saved — I'll factor this in for future candidates against this same job description.")
           : "Couldn't save that — try again.";
         // Your actual call overrides the AI's verdict for what you can act
         // on — an AI reject you overturn to "advance them" should still let
         // you schedule them, not just an AI-confirmed advance.
+        if (body.status === "ok" && onDecision) onDecision(btn.dataset.decision);
         if (body.status === "ok" && btn.dataset.decision === "advance") {
           card.querySelector(".schedule-row").hidden = false;
         }
@@ -395,165 +697,3 @@ function guessJobTitle(jobDescription) {
   if (!firstLine) return "";
   return firstLine.length > 70 ? firstLine.slice(0, 70) + "…" : firstLine;
 }
-
-function wordCount(str) {
-  const trimmed = (str || "").trim();
-  return trimmed ? trimmed.split(/\s+/).length : 0;
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-  setRobotState("idle");
-
-  const form = document.getElementById("screen-form");
-  const submitBtn = document.getElementById("submit-btn");
-  const screenStatus = document.getElementById("screen-status");
-  const results = document.getElementById("results");
-  const emptyState = document.getElementById("empty-state");
-  const resumeFileInput = document.getElementById("resume-file");
-  const resumeTextarea = document.getElementById("resume");
-  const jdTextarea = document.getElementById("jd");
-
-  /* ---- resume input mode (segmented control) ---- */
-  const modeUpload = document.getElementById("mode-upload");
-  const modePaste = document.getElementById("mode-paste");
-  const panelUpload = document.getElementById("panel-upload");
-  const panelPaste = document.getElementById("panel-paste");
-
-  function setMode(mode) {
-    const upload = mode === "upload";
-    modeUpload.setAttribute("aria-selected", String(upload));
-    modePaste.setAttribute("aria-selected", String(!upload));
-    panelUpload.hidden = !upload;
-    panelPaste.hidden = upload;
-  }
-  modeUpload.addEventListener("click", () => setMode("upload"));
-  modePaste.addEventListener("click", () => setMode("paste"));
-
-  /* ---- dropzone ---- */
-  const dropzone = document.getElementById("dropzone");
-  const dzPrimary = document.getElementById("dropzone-primary");
-  const dzHint = document.getElementById("dropzone-hint");
-  const fileClear = document.getElementById("file-clear");
-
-  function showFile(name) {
-    dropzone.classList.add("has-file");
-    dzPrimary.textContent = name;
-    dzHint.textContent = "Ready to screen";
-    fileClear.hidden = false;
-  }
-
-  function clearFile() {
-    resumeFileInput.value = "";
-    dropzone.classList.remove("has-file");
-    dzPrimary.innerHTML = 'Drop a resume here or <u>browse</u>';
-    dzHint.textContent = "PDF, DOCX or TXT";
-    fileClear.hidden = true;
-  }
-
-  dropzone.addEventListener("click", (event) => {
-    if (event.target !== fileClear) resumeFileInput.click();
-  });
-  dropzone.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      resumeFileInput.click();
-    }
-  });
-  fileClear.addEventListener("click", (event) => {
-    event.stopPropagation();
-    clearFile();
-  });
-  resumeFileInput.addEventListener("change", () => {
-    if (resumeFileInput.files.length) showFile(resumeFileInput.files[0].name);
-    else clearFile();
-  });
-
-  ["dragenter", "dragover"].forEach((ev) =>
-    dropzone.addEventListener(ev, (event) => {
-      event.preventDefault();
-      dropzone.classList.add("is-dragging");
-    })
-  );
-  ["dragleave", "drop"].forEach((ev) =>
-    dropzone.addEventListener(ev, (event) => {
-      event.preventDefault();
-      dropzone.classList.remove("is-dragging");
-    })
-  );
-  dropzone.addEventListener("drop", (event) => {
-    const files = event.dataTransfer && event.dataTransfer.files;
-    if (!files || !files.length) return;
-    resumeFileInput.files = files;
-    showFile(files[0].name);
-  });
-
-  /* ---- word counts ---- */
-  function bindCount(el, out) {
-    const update = () => {
-      out.textContent = `${wordCount(el.value).toLocaleString()} words`;
-    };
-    el.addEventListener("input", update);
-    update();
-  }
-  bindCount(resumeTextarea, document.getElementById("resume-count"));
-  bindCount(jdTextarea, document.getElementById("jd-count"));
-
-  function resetResumeInputs() {
-    clearFile();
-    resumeTextarea.value = "";
-    resumeTextarea.dispatchEvent(new Event("input"));
-    setMode("upload");
-  }
-
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-
-    const jobDescription = jdTextarea.value.trim();
-    const resumeText = resumeTextarea.value.trim();
-    const hasFile = resumeFileInput.files.length > 0;
-    if (!jobDescription || !(hasFile || resumeText)) {
-      setRobotState("error", "I need a job description and a resume before I can screen.");
-      return;
-    }
-
-    const formData = new FormData();
-    formData.append("job_description", jobDescription);
-    if (hasFile) {
-      formData.append("resume_file", resumeFileInput.files[0]);
-    } else {
-      formData.append("resume_text", resumeText);
-    }
-
-    submitBtn.disabled = true;
-    submitBtn.textContent = "Screening…";
-    setRobotState("thinking");
-
-    // Real voting runs multiple full LLM calls — usually a few seconds, but a
-    // long resume/JD pair can take a couple of minutes. Only reassure the user
-    // it's not frozen if it's actually taking a while.
-    const slowNoticeTimer = setTimeout(() => {
-      screenStatus.textContent = "Still working — longer resumes and job descriptions can take a couple of minutes.";
-      screenStatus.hidden = false;
-    }, 8000);
-
-    try {
-      const response = await fetch("/api/screen", {
-        method: "POST",
-        body: formData,
-      });
-      const result = await response.json();
-
-      setRobotState(result.verdict === "error" ? "error" : result.verdict);
-      emptyState.hidden = true;
-      results.prepend(renderResultCard(result));
-      resetResumeInputs();
-    } catch (err) {
-      setRobotState("error", "Something went wrong talking to the server.");
-    } finally {
-      clearTimeout(slowNoticeTimer);
-      screenStatus.hidden = true;
-      submitBtn.disabled = false;
-      submitBtn.textContent = "Screen this resume";
-    }
-  });
-});

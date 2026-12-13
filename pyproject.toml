@@ -15,3 +15,7 @@ dependencies = [
     "google-api-python-client>=2.150.0",
     "slack_sdk>=3.33.0",
 ]
+
+[tool.pytest.ini_options]
+# Live model evals (test_tools.py) cost money; only the offline suite is collected by default.
+testpaths = ["tests"]

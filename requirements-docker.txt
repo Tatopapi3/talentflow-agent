@@ -1,0 +1,9 @@
+# Runtime dependencies for the container image only. strands-agents-tools is
+# in requirements.txt but nothing imports it, so it is left out here.
+strands-agents
+litellm
+python-dotenv
+flask
+pypdf
+python-docx
+gunicorn
