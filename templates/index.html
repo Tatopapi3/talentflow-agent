@@ -31,6 +31,36 @@
   </div>
   {% endif %}
 
+  <section class="hero" aria-label="About TalentFlow">
+    <div class="hero-art" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <p class="hero-kicker">Resume screening, with receipts</p>
+      <h1>Read the stack. <em>See the evidence.</em> Make the call.</h1>
+      <p class="hero-sub">Every verdict quotes the line in the resume that earned it. The model advises, you decide.</p>
+    </div>
+    <div class="bot-track" aria-hidden="true">
+      <div class="bot" id="bot" data-state="idle">
+        <div class="bot-flip">
+          <div class="bot-bubble" id="bot-bubble"></div>
+          <svg class="bot-svg" viewBox="0 0 64 74" width="56" height="65">
+            <line class="bot-antenna" x1="32" y1="6" x2="32" y2="15" stroke="#14110f" stroke-width="3" stroke-linecap="round"/>
+            <circle class="bot-bulb" cx="32" cy="5" r="4" fill="#c8f169" stroke="#14110f" stroke-width="2"/>
+            <g class="bot-body">
+              <rect x="10" y="15" width="44" height="34" rx="12" fill="#fffdf9" stroke="#14110f" stroke-width="3"/>
+              <rect x="16" y="22" width="32" height="18" rx="8" fill="#14110f"/>
+              <g class="bot-eyes"><circle class="bot-eye" cx="25" cy="31" r="3.6" fill="#c8f169"/><circle class="bot-eye" cx="39" cy="31" r="3.6" fill="#c8f169"/></g>
+              <rect x="6" y="28" width="5" height="10" rx="2.5" fill="#14110f"/><rect x="53" y="28" width="5" height="10" rx="2.5" fill="#14110f"/>
+              <rect x="20" y="49" width="24" height="9" rx="4" fill="#c8f169" stroke="#14110f" stroke-width="3"/>
+            </g>
+            <g class="bot-leg bot-leg-a"><rect x="21" y="58" width="7" height="11" rx="3.5" fill="#14110f"/><rect x="17" y="67" width="14" height="6" rx="3" fill="#14110f"/></g>
+            <g class="bot-leg bot-leg-b"><rect x="36" y="58" width="7" height="11" rx="3.5" fill="#14110f"/><rect x="33" y="67" width="14" height="6" rx="3" fill="#14110f"/></g>
+          </svg>
+        </div>
+      </div>
+      <div class="bot-floor"></div>
+    </div>
+  </section>
+
   <main class="board-layout">
     <!-- ============ left rail: role + candidates ============ -->
     <aside class="rail" aria-label="Role and candidates">
@@ -111,6 +141,7 @@
           <tbody id="rows"></tbody>
         </table>
         <div class="empty-state" id="empty-state">
+          <img class="empty-art" src="{{ url_for('static', filename='art/empty-stack.svg') }}" alt="" width="260" height="166">
           <h2>Your board is empty</h2>
           <p>Drop a stack of resumes next to a job description. Each row fills in as the model reads it: a verdict, a fit score, and the evidence behind both. Click a row to open the full reasoning, then record your own call.</p>
           <button type="button" class="btn-primary small" id="empty-sample">Try the fictional sample set</button>

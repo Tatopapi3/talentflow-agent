@@ -153,6 +153,18 @@ function updateRunControls() {
   else hint.textContent = `${queued} waiting. About 5 seconds each.`;
 }
 
+/* ---------- walking robot ---------- */
+const BOT_LINES = { reading: "reading…", cheer: "all screened!", paused: "daily limit hit" };
+let botTimer = null;
+function setBot(state, ms) {
+  const bot = $("bot");
+  if (!bot) return;
+  clearTimeout(botTimer);
+  bot.dataset.state = state;
+  $("bot-bubble").textContent = BOT_LINES[state] || "";
+  if (ms) botTimer = setTimeout(() => setBot("idle"), ms);
+}
+
 /* ---------- screening ---------- */
 async function screenRow(row, jobDescription) {
   row.status = "running";
@@ -189,6 +201,7 @@ async function runAll() {
   if (board.running || !jobDescription) return;
   board.running = true;
   board.limitHit = false;
+  setBot("reading");
   updateRunControls();
   const workers = Array.from({ length: CONCURRENCY }, async () => {
     for (;;) {
@@ -200,6 +213,8 @@ async function runAll() {
   });
   await Promise.all(workers);
   board.running = false;
+  if (board.limitHit) setBot("paused", 6000);
+  else setBot("cheer", 2400);
   render();
 }
 
