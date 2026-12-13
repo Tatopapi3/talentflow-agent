@@ -7,7 +7,7 @@ const ROBOT_STATES = {
   thinking: {
     head: "#eaf1fb", body: "#dbeaf7", antenna: "#1c478c",
     mouth: "M 100 120 Q 120 116 140 120",
-    speech: "Running the vote — reading the resume against every requirement…",
+    speech: "Reading the resume against every requirement…",
   },
   advance: {
     head: "#e6f2ec", body: "#bfdcc4", antenna: "#2e7d5b",
@@ -177,7 +177,7 @@ function renderResultCard(result) {
       ${scoreRing(score)}
       <div class="verdict-headline">
         <div class="verdict-word ${result.verdict}">${escapeHtml(result.verdict)}</div>
-        <div class="verdict-meta">3-model vote<span class="dot">·</span>confidence: ${escapeHtml(result.confidence || "—")}</div>
+        <div class="verdict-meta">AI screening<span class="dot">·</span>confidence: ${escapeHtml(result.confidence || "—")}</div>
       </div>
     </div>
     ${summary ? `<p class="verdict-summary">${escapeHtml(summary)}</p>` : ""}
@@ -243,7 +243,9 @@ function renderResultCard(result) {
         });
         const body = await response.json();
         feedbackNote.textContent = body.status === "ok"
-          ? "Saved — I'll factor this in for future candidates against this same job description."
+          ? (body.stored === false
+              ? "Thanks. This demo doesn't store anything, so it won't be remembered."
+              : "Saved — I'll factor this in for future candidates against this same job description.")
           : "Couldn't save that — try again.";
         // Your actual call overrides the AI's verdict for what you can act
         // on — an AI reject you overturn to "advance them" should still let
@@ -498,6 +500,26 @@ document.addEventListener("DOMContentLoaded", () => {
   bindCount(resumeTextarea, document.getElementById("resume-count"));
   bindCount(jdTextarea, document.getElementById("jd-count"));
 
+  /* ---- fictional samples ---- */
+  const sampleSelect = document.getElementById("sample-select");
+  sampleSelect.addEventListener("change", async () => {
+    const kind = sampleSelect.value;
+    if (!kind) return;
+    try {
+      const response = await fetch(`/api/sample/${kind}`);
+      const body = await response.json();
+      if (body.status !== "ok") return;
+      jdTextarea.value = body.job_description;
+      resumeTextarea.value = body.resume_text;
+      jdTextarea.dispatchEvent(new Event("input"));
+      resumeTextarea.dispatchEvent(new Event("input"));
+      clearFile();
+      setMode("paste");
+    } finally {
+      sampleSelect.value = "";
+    }
+  });
+
   function resetResumeInputs() {
     clearFile();
     resumeTextarea.value = "";
@@ -528,7 +550,7 @@ document.addEventListener("DOMContentLoaded", () => {
     submitBtn.textContent = "Screening…";
     setRobotState("thinking");
 
-    // Real voting runs multiple full LLM calls — usually a few seconds, but a
+    // Screening is one model call — usually a few seconds, but a
     // long resume/JD pair can take a couple of minutes. Only reassure the user
     // it's not frozen if it's actually taking a while.
     const slowNoticeTimer = setTimeout(() => {
@@ -545,7 +567,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
       setRobotState(result.verdict === "error" ? "error" : result.verdict);
       emptyState.hidden = true;
-      results.prepend(renderResultCard(result));
+      const card = renderResultCard(result);
+      if (result.meta) {
+        const metaLine = document.createElement("p");
+        metaLine.className = "result-meta";
+        metaLine.textContent =
+          `Screened in ${result.meta.latency_seconds.toFixed(1)}s · about $${result.meta.cost_usd.toFixed(3)} · ${result.meta.model}`;
+        card.appendChild(metaLine);
+      }
+      results.prepend(card);
       resetResumeInputs();
     } catch (err) {
       setRobotState("error", "Something went wrong talking to the server.");

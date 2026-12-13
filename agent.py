@@ -184,11 +184,26 @@ class _FallbackModel:
     scratch could yield a mixed-provider transcript — not handled here,
     since the realistic failure modes fail before any content streams."""
 
-    def __init__(self, primary, build_fallback, primary_label: str, fallback_label: str):
+    def __init__(
+        self,
+        primary,
+        build_fallback,
+        primary_label: str,
+        fallback_label: str,
+        primary_model_id: str | None = None,
+        fallback_model_id: str | None = None,
+    ):
         self._primary = primary
         self._build_fallback = build_fallback
         self._primary_label = primary_label
         self._fallback_label = fallback_label
+        self._primary_model_id = primary_model_id
+        self._fallback_model_id = fallback_model_id
+        # Which provider actually served the most recent call. Cost tracking
+        # reads this so a fallback call is priced at the fallback's rate, not
+        # the primary's.
+        self.last_label = primary_label
+        self.last_model_id = primary_model_id
 
     def __getattr__(self, name):
         return getattr(self._primary, name)
@@ -198,9 +213,11 @@ class _FallbackModel:
             gen = self._primary.stream(*args, **kwargs)
             first_event = await gen.__anext__()
         except StopAsyncIteration:
+            self.last_label, self.last_model_id = self._primary_label, self._primary_model_id
             print(f"Using {self._primary_label}")
             return
         except Exception as e:
+            self.last_label, self.last_model_id = self._fallback_label, self._fallback_model_id
             print(f"Using {self._fallback_label}: {e!r}")
             try:
                 fallback = self._build_fallback()
@@ -213,6 +230,7 @@ class _FallbackModel:
                 yield event
             return
 
+        self.last_label, self.last_model_id = self._primary_label, self._primary_model_id
         print(f"Using {self._primary_label}")
         yield first_event
         async for event in gen:
@@ -240,6 +258,8 @@ def _get_model():
         build_fallback=_get_openrouter_fallback_model,
         primary_label=anthropic_label,
         fallback_label=openrouter_label,
+        primary_model_id=_MODEL_ID,
+        fallback_model_id=_OPENROUTER_FALLBACK_MODEL_ID,
     )
 
 
@@ -277,7 +297,16 @@ def _build_calibration_block(job_description: str) -> str:
     tool). This stays a small set of visible, literal past decisions —
     not a learned or summarized "preference profile" — so a human can
     always see exactly what the model was shown."""
-    examples = feedback_store.get_calibration_examples(job_description)
+    # No recruiter history in a public demo (nothing is stored, and a
+    # serverless filesystem is read-only anyway); and a broken or unwritable
+    # feedback database should cost the calibration hint, not the screening.
+    if os.environ.get("DEMO_MODE") == "1":
+        return ""
+    try:
+        examples = feedback_store.get_calibration_examples(job_description)
+    except Exception as error:
+        print(f"Calibration lookup skipped: {error!r}")
+        return ""
     if not examples:
         return ""
 
