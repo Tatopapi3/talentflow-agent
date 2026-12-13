@@ -89,7 +89,7 @@ def screen():
         return jsonify({"verdict": "error", "reason": "The screening service is unavailable right now. Please try again."}), 502
 
     result = parse_result(raw)
-    metering.record_usage({"status": "ok", "verdict": result["verdict"], "score": result.get("score"), **meta})
+    metering.record_usage({"status": "ok", "visitor": metering.visitor_token(visitor_id()), "verdict": result["verdict"], "score": result.get("score"), **meta})
     result["meta"] = {
         "model": meta["model"],
         "latency_seconds": meta["latency_seconds"],

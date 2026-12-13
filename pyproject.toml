@@ -11,3 +11,7 @@ dependencies = [
     "pypdf",
     "python-docx",
 ]
+
+[tool.pytest.ini_options]
+# Live model evals (test_tools.py) cost money; only the offline suite is collected by default.
+testpaths = ["tests"]

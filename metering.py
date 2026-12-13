@@ -7,6 +7,7 @@ is ever written, so the log is safe to keep, share, or show.
 Events go to two places: stdout (Vercel and most hosts capture it even when
 the filesystem is read-only) and a local JSONL file when one is writable.
 """
+import hashlib
 import json
 import math
 import os
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import litellm
 
+_PROCESS_SALT = os.urandom(16).hex()
 USAGE_LOG_PATH = Path(os.environ.get("USAGE_LOG_PATH") or Path(__file__).parent / "usage_log.jsonl")
 
 
@@ -29,6 +31,16 @@ def estimate_cost_usd(model_id: str | None, usage: dict) -> float:
     return usage.get("inputTokens", 0) * pricing.get("input_cost_per_token", 0) + usage.get(
         "outputTokens", 0
     ) * pricing.get("output_cost_per_token", 0)
+
+
+def visitor_token(visitor: str, day: str | None = None) -> str:
+    """Anonymous per-day visitor token: a salted hash that changes every UTC
+    day, so "how many distinct people used it today" is countable but nobody
+    can be followed across days and the IP can't be recovered from the log.
+    The salt is per-process unless VISITOR_SALT is set."""
+    day = day or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    salt = os.environ.get("VISITOR_SALT") or _PROCESS_SALT
+    return hashlib.sha256(f"{salt}|{day}|{visitor}".encode()).hexdigest()[:12]
 
 
 def record_usage(event: dict, path: Path | None = None) -> dict:
@@ -73,6 +85,7 @@ def summarize(events: list[dict]) -> dict:
 
     by_provider: dict[str, dict] = defaultdict(lambda: {"count": 0, "cost_usd": 0.0})
     by_day: dict[str, dict] = defaultdict(lambda: {"count": 0, "cost_usd": 0.0})
+    visitors_by_day: dict[str, set] = defaultdict(set)
     for e in ok:
         provider = e.get("model") or "unknown"
         by_provider[provider]["count"] += 1
@@ -80,8 +93,14 @@ def summarize(events: list[dict]) -> dict:
         day = (e.get("ts") or "")[:10] or "unknown"
         by_day[day]["count"] += 1
         by_day[day]["cost_usd"] += e.get("cost_usd", 0.0)
+        if e.get("visitor"):
+            visitors_by_day[day].add(e["visitor"])
 
     return {
+        # Tokens rotate daily, so this is distinct visitor-days: an upper bound
+        # on distinct people (someone returning on two days counts twice).
+        "visitor_days": sum(len(v) for v in visitors_by_day.values()),
+        "visitors_by_day": {d: len(v) for d, v in sorted(visitors_by_day.items())},
         "screenings": len(ok),
         "errors": len(errors),
         "error_rate": round(len(errors) / len(events), 4) if events else 0.0,

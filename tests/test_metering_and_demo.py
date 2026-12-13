@@ -216,3 +216,23 @@ def test_demo_banner_only_in_demo_mode(client, monkeypatch):
     assert b"Public demo" not in client.get("/").data
     monkeypatch.setenv("DEMO_MODE", "1")
     assert b"Public demo" in client.get("/").data
+
+
+def test_visitor_token_is_stable_within_a_day_and_hides_the_ip():
+    a = metering.visitor_token("203.0.113.9", "2026-12-13")
+    assert a == metering.visitor_token("203.0.113.9", "2026-12-13")
+    assert a != metering.visitor_token("203.0.113.10", "2026-12-13")
+    assert a != metering.visitor_token("203.0.113.9", "2026-12-14")  # rotates daily
+    assert "203" not in a and len(a) == 12
+
+
+def test_summary_counts_distinct_visitors_per_day():
+    events = [
+        {"status": "ok", "ts": "2026-12-13T10:00:00+00:00", "visitor": "aaa"},
+        {"status": "ok", "ts": "2026-12-13T11:00:00+00:00", "visitor": "aaa"},
+        {"status": "ok", "ts": "2026-12-13T12:00:00+00:00", "visitor": "bbb"},
+        {"status": "ok", "ts": "2026-12-14T09:00:00+00:00", "visitor": "ccc"},
+    ]
+    s = metering.summarize(events)
+    assert s["visitors_by_day"] == {"2026-12-13": 2, "2026-12-14": 1}
+    assert s["visitor_days"] == 3
